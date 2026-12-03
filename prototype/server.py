@@ -7,6 +7,7 @@ import json, os
 from db import connect, init_db, seed, now, emit
 from engine import create_delegation, resolve_approval, resume_pending
 from pause_controls import holds, set_hold
+from budgets import usage_summary
 from artifacts import list_artifacts, revisions, revise
 
 ROOT = Path(__file__).parent
@@ -37,6 +38,7 @@ class Handler(SimpleHTTPRequestHandler):
             delegations=rows("SELECT * FROM delegations WHERE workspace_id=? ORDER BY created_at DESC LIMIT 12",(WORKSPACE_ID,))
             with closing(connect()) as c, c:
                 active_holds=holds(c,WORKSPACE_ID)
+                usage=usage_summary(c,WORKSPACE_ID)
             company_paused=('company',WORKSPACE_ID) in active_holds
             for agent in agents:
                 agent['paused']=('employee',agent['id']) in active_holds
@@ -55,7 +57,7 @@ class Handler(SimpleHTTPRequestHandler):
             total_dlgs=len(rows("SELECT id FROM delegations WHERE workspace_id=?",(WORKSPACE_ID,)))
             ok_dlgs=len(rows("SELECT id FROM delegations WHERE workspace_id=? AND status='SUCCEEDED'",(WORKSPACE_ID,)))
             success=None if total_dlgs==0 else round(ok_dlgs/total_dlgs*100,1)
-            self.send_json({"companyPaused":company_paused,"workspace":row("SELECT * FROM workspaces WHERE id=?",(WORKSPACE_ID,)),"agents":agents,"delegations":delegations,"approvals":approvals,"workflows":workflows,"events":events,"brain":brain,"kpis":{"activeAgents":active,"tasksCompleted":task_count,"cost":round(cost,2),"costMetered":False,"successRate":success}}); return
+            self.send_json({"companyPaused":company_paused,"usage":usage,"workspace":row("SELECT * FROM workspaces WHERE id=?",(WORKSPACE_ID,)),"agents":agents,"delegations":delegations,"approvals":approvals,"workflows":workflows,"events":events,"brain":brain,"kpis":{"activeAgents":active,"tasksCompleted":task_count,"cost":round(cost,2),"costMetered":False,"successRate":success}}); return
         if p == "/api/artifacts":
             with closing(connect()) as c, c: self.send_json({"artifacts":list_artifacts(c,WORKSPACE_ID)})
             return
@@ -93,6 +95,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json({"error":"Invalid JSON request"},400); return
         if any(not isinstance(v,str) for v in data.values()):
             self.send_json({"error":"String fields required"},400); return
+        if p == "/api/budget/retry":
+            with closing(connect()) as c, c: resume_pending(c,WORKSPACE_ID)
+            self.send_json({'ok':True},200); return
         if p == "/api/pause":
             scope,subject,action=data.get('scope'),data.get('subject_id'),data.get('action')
             if scope not in ('company','employee','task') or action not in ('pause','resume') or not subject:

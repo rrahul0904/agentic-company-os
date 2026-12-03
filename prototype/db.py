@@ -63,6 +63,8 @@ def init_db(conn):
     init_artifacts(conn)
     from pause_controls import init_pause_controls
     init_pause_controls(conn)
+    from budgets import init_budgets
+    init_budgets(conn)
     conn.commit()
 
 def seed(conn):

@@ -2,17 +2,20 @@
 import json
 import os
 from urllib.request import Request, urlopen
+from budgets import config, reserve, settle, mark_unknown
 
 
 class ExecutionUnavailable(RuntimeError):
     pass
 
 
-def generate_draft(goal, title, role, context, dependencies):
+def generate_draft(goal, title, role, context, dependencies, receipt_hook=None):
     key = os.environ.get("OPENAI_API_KEY")
     model = os.environ.get("AGENTIC_DRAFT_MODEL")
     if not key or not model or os.environ.get("AGENTIC_ENABLE_PROVIDER") != "1":
         raise ExecutionUnavailable("Draft provider not configured and enabled")
+    if receipt_hook is None:
+        raise ExecutionUnavailable("Provider reservation required")
     payload = {
         "model": model,
         "messages": [
@@ -25,6 +28,7 @@ def generate_draft(goal, title, role, context, dependencies):
     try:
         with urlopen(request, timeout=45) as response:
             data = json.loads(response.read(2_000_000))
+        receipt_hook(data)
         choice = data["choices"][0]
         content = choice["message"]["content"]
         if choice["finish_reason"] != "stop" or not isinstance(content, str) or not content.strip():
@@ -35,9 +39,21 @@ def generate_draft(goal, title, role, context, dependencies):
         raise ExecutionUnavailable("Draft provider failed or returned no complete deliverable") from None
 
 
+def budgeted_draft(conn, dlg, task, department, role, context, dependencies):
+    if not os.environ.get('OPENAI_API_KEY') or not os.environ.get('AGENTIC_DRAFT_MODEL') or os.environ.get('AGENTIC_ENABLE_PROVIDER')!='1':
+        raise ExecutionUnavailable('Draft provider not configured and enabled')
+    policy=config()
+    reserve(conn,dlg,task,department,policy)
+    try:
+        return generate_draft(dlg['goal'],task['title'],role,context,dependencies,lambda receipt:settle(conn,task['id'],policy,receipt))
+    except Exception:
+        mark_unknown(conn,task['id'])
+        raise
+
+
 def execute_task(conn, dlg, task):
     workspace = dlg["workspace_id"]
-    agent = conn.execute("SELECT role FROM agents WHERE id=? AND workspace_id=?", (task["assigned_agent_id"], workspace)).fetchone()
+    agent = conn.execute("SELECT role,department FROM agents WHERE id=? AND workspace_id=?", (task["assigned_agent_id"], workspace)).fetchone()
     if not agent:
         raise ExecutionUnavailable("Assigned employee not in workspace")
     context = [dict(row) for row in conn.execute("SELECT title,content FROM brain_entries WHERE workspace_id=? ORDER BY id DESC LIMIT 20", (workspace,))]
@@ -47,4 +63,4 @@ def execute_task(conn, dlg, task):
         if not row or row["status"] != "SUCCEEDED" or not row["result"]:
             raise ExecutionUnavailable("Missing dependency deliverable")
         dependencies.append({"title": row["title"], "result": row["result"]})
-    return generate_draft(dlg["goal"], task["title"], agent["role"], context, dependencies)
+    return budgeted_draft(conn, dlg, task, agent["department"], agent["role"], context, dependencies)

@@ -5,6 +5,7 @@ from db import emit, now
 from task_execution import execute_task, ExecutionUnavailable
 from artifacts import create_from_task
 from pause_controls import task_held
+from budgets import BudgetWait
 
 SENSITIVE_PATTERNS = {
     "BULK_MESSAGE": re.compile(r"\b(send|email|message|dm)\b.*\b(all|bulk|campaign|customers|leads)\b", re.I),
@@ -117,6 +118,12 @@ def advance(conn, delegation_id):
             else:
                 try:
                     result = execute_task(conn, dlg, task)
+                except BudgetWait as exc:
+                    conn.execute("UPDATE tasks SET status='WAITING_BUDGET', result=?, updated_at=? WHERE id=?",(str(exc),now(),task['id']))
+                    conn.execute("UPDATE agents SET status='IDLE' WHERE id=?",(task['assigned_agent_id'],))
+                    conn.execute("UPDATE delegations SET status='WAITING_BUDGET', updated_at=? WHERE id=?",(now(),delegation_id))
+                    emit(conn,workspace_id,'BUDGET','WARNING',str(exc),{'task_id':task['id']})
+                    return
                 except ExecutionUnavailable as exc:
                     conn.execute("UPDATE tasks SET status='FAILED', result=?, updated_at=? WHERE id=?",(str(exc),now(),task["id"]))
                     conn.execute("UPDATE agents SET status='IDLE' WHERE id=?",(task["assigned_agent_id"],))
@@ -144,8 +151,11 @@ def advance(conn, delegation_id):
     conn.commit()
 
 def resume_pending(conn, workspace_id):
-    ids=[r['id'] for r in conn.execute("SELECT id FROM delegations WHERE workspace_id=? AND status IN ('RUNNING','PAUSED')",(workspace_id,))]
+    ids=[r['id'] for r in conn.execute("SELECT id FROM delegations WHERE workspace_id=? AND status IN ('RUNNING','PAUSED','WAITING_BUDGET')",(workspace_id,))]
     for did in ids:
+        with conn:
+            conn.execute("UPDATE tasks SET status='QUEUED', result=NULL WHERE delegation_id=? AND status='WAITING_BUDGET'",(did,))
+            conn.execute("UPDATE delegations SET status='RUNNING' WHERE id=? AND status='WAITING_BUDGET'",(did,))
         advance(conn,did)
 
 

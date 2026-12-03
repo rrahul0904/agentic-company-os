@@ -1,5 +1,5 @@
 {
-  "checkpoint": "V02-04A",
+  "checkpoint": "V02-04B",
   "baseline": "5c4b0bd430ed6ffdac959e2faee2b13d238c33c7",
   "requirements": [
     {
@@ -88,24 +88,61 @@
       "id": "WF-PAUSE-UI-01",
       "status": "IMPLEMENTED",
       "scope": "Pause/resume UI wired to scoped local API; browser not verified; owner authorization not implemented"
+    },
+    {
+      "id": "WF-18",
+      "status": "TESTED",
+      "scope": "Conservative preflight reservation against company, department, employee and goal limits; optional UTC daily caps. Configuration from trusted operator, not owner UI. Fixture tests only.",
+      "test": "test_budget_contract.py"
+    },
+    {
+      "id": "WF-19",
+      "status": "TESTED",
+      "scope": "Usage receipt settlement at configured standard rates, retain unknown reservations, show estimate; not invoice. Actual rates and provider unverified.",
+      "test": "test_budget_contract.py"
+    },
+    {
+      "id": "WF-BUDGET-RETRY",
+      "status": "TESTED",
+      "scope": "Retry waiting work after policy change; preserves task IDs; API tested, browser pending"
+    },
+    {
+      "id": "WF-BUDGET-UI",
+      "status": "IMPLEMENTED",
+      "scope": "Display metered estimate, held amount and retry control; browser not verified"
     }
   ],
   "test": {
     "command": "python -W error::ResourceWarning -m unittest discover -s prototype/tests -v",
-    "passed": 19,
+    "passed": 25,
     "failed": 0,
-    "scope": "Reconstructed prototype, fixture provider; actual loopback HTTP and SQLite; threaded safe-point test; JavaScript syntax checked. Specification-based tests from documented public behavior; not live source comparison.",
-    "prior_ci": {
-      "commit": "6ee7715348166be565e83f735d41435bd59bae3a",
-      "run_id": 47192117993,
-      "result": "success"
-    },
+    "scope": "Hash-matched reconstructed prototype, actual SQLite/loopback HTTP, fixture provider. Node syntax check passed. Specification-based, not direct live source differential tests.",
     "browser": {
       "result": "BLOCKED",
-      "error": "Prior environment policy prevented localhost Chromium navigation; not rerun"
+      "error": "Previous localhost Chromium administrator policy; not rerun"
     }
   },
   "acceptance": "Not accepted; source private workflows, complete inventory, live provider, complete repository regression, browser, production identity, budget enforcement, connector, and independent certification unverified.",
-  "next": "Preflight budget reservation and usage settlement, authenticated owner boundary, durable execution/recovery; direct source and browser acceptance remain open.",
-  "previous_commit": "6ee7715348166be565e83f735d41435bd59bae3a"
+  "next": "Authenticated owner/member sessions, role and workspace enforcement, durable queue/recovery, source-derived employee management and company chat. Production database, live provider and browser verification remain open.",
+  "previous_commit": "f253e259e8f5b3ca6ca2769ae3348f3634cbaecd",
+  "budget_configuration": {
+    "environment": "AGENTIC_BUDGET_POLICY",
+    "unit": "USD micro-units (1 USD = 1,000,000 micro-units). Rates are micro-units per million tokens.",
+    "required": [
+      "model",
+      "max_input_tokens",
+      "input_rate",
+      "output_rate",
+      "company_monthly",
+      "department_monthly",
+      "employee_monthly",
+      "goal_total"
+    ],
+    "optional": [
+      "company_daily",
+      "department_daily",
+      "employee_daily"
+    ],
+    "warning": "Do not enable live provider until pinned model context bound and rates are verified by operator; local prototype has no production authentication. Not a provider invoice or complete source credit system."
+  }
 }
