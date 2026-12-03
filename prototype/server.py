@@ -32,36 +32,60 @@ class Handler(SimpleHTTPRequestHandler):
         if p == "/api/dashboard":
             agents=rows("SELECT * FROM agents WHERE workspace_id=? ORDER BY manager DESC, department,name",(WORKSPACE_ID,))
             delegations=rows("SELECT * FROM delegations WHERE workspace_id=? ORDER BY created_at DESC LIMIT 12",(WORKSPACE_ID,))
+            for delegation in delegations:
+                delegation["tasks"]=rows("SELECT t.id,t.title,t.assigned_agent_id,t.status,t.result,t.depends_on FROM tasks t JOIN delegations d ON d.id=t.delegation_id WHERE d.id=? AND d.workspace_id=? ORDER BY t.created_at,t.id",(delegation["id"],WORKSPACE_ID))
             approvals=rows("SELECT * FROM approvals WHERE workspace_id=? AND status='PENDING' ORDER BY created_at DESC",(WORKSPACE_ID,))
             workflows=rows("SELECT * FROM workflows WHERE workspace_id=? ORDER BY name",(WORKSPACE_ID,))
             events=rows("SELECT * FROM events WHERE workspace_id=? ORDER BY id DESC LIMIT 20",(WORKSPACE_ID,))
             brain=rows("SELECT * FROM brain_entries WHERE workspace_id=? ORDER BY id DESC",(WORKSPACE_ID,))
-            task_count=row("SELECT COUNT(*) n FROM tasks WHERE status='SUCCEEDED'")["n"]
-            cost=row("SELECT COALESCE(SUM(cost),0) n FROM delegations")["n"]
+            task_count=row("SELECT COUNT(*) n FROM tasks t JOIN delegations d ON d.id=t.delegation_id WHERE t.status='SUCCEEDED' AND d.workspace_id=?",(WORKSPACE_ID,))["n"]
+            cost=row("SELECT COALESCE(SUM(cost),0) n FROM delegations WHERE workspace_id=?",(WORKSPACE_ID,))["n"]
             active=sum(1 for a in agents if a["status"]!="IDLE")
             total_dlgs=len(rows("SELECT id FROM delegations WHERE workspace_id=?",(WORKSPACE_ID,)))
             ok_dlgs=len(rows("SELECT id FROM delegations WHERE workspace_id=? AND status='SUCCEEDED'",(WORKSPACE_ID,)))
-            success=100 if total_dlgs==0 else round(ok_dlgs/total_dlgs*100,1)
-            self.send_json({"workspace":row("SELECT * FROM workspaces WHERE id=?",(WORKSPACE_ID,)),"agents":agents,"delegations":delegations,"approvals":approvals,"workflows":workflows,"events":events,"brain":brain,"kpis":{"activeAgents":active,"tasksCompleted":task_count,"cost":round(cost,2),"successRate":success}}); return
+            success=None if total_dlgs==0 else round(ok_dlgs/total_dlgs*100,1)
+            self.send_json({"workspace":row("SELECT * FROM workspaces WHERE id=?",(WORKSPACE_ID,)),"agents":agents,"delegations":delegations,"approvals":approvals,"workflows":workflows,"events":events,"brain":brain,"kpis":{"activeAgents":active,"tasksCompleted":task_count,"cost":round(cost,2),"costMetered":False,"successRate":success}}); return
         if p == "/api/health": self.send_json({"status":"ok","time":now()}); return
         if p in ["/","/index.html"]:
             data=(STATIC/"index.html").read_bytes(); self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Content-Length",str(len(data))); self.end_headers(); self.wfile.write(data); return
         self.send_error(404)
 
     def body(self):
-        n=int(self.headers.get("Content-Length","0")); return json.loads(self.rfile.read(n) or b"{}")
+        if self.headers.get_content_type() != "application/json":
+            raise ValueError("JSON content type required")
+        n=int(self.headers.get("Content-Length","0"))
+        if not 0 <= n <= 65536:
+            raise ValueError("Invalid body size")
+        data=json.loads(self.rfile.read(n) or b"{}")
+        if not isinstance(data,dict):
+            raise ValueError("JSON object required")
+        return data
 
     def do_POST(self):
-        p=urlparse(self.path).path; data=self.body()
+        p=urlparse(self.path).path
+        try:
+            data=self.body()
+        except (ValueError,UnicodeError):
+            self.send_json({"error":"Invalid JSON request"},400); return
+        if any(not isinstance(v,str) for v in data.values()):
+            self.send_json({"error":"String fields required"},400); return
         if p == "/api/delegations":
             goal=(data.get("goal") or "").strip()
-            if not goal: self.send_json({"error":"goal required"},400); return
+            if not goal or len(goal)>4000: self.send_json({"error":"Goal must be 1–4000 characters"},400); return
             with connect() as c: did=create_delegation(c,WORKSPACE_ID,goal)
             self.send_json({"id":did},201); return
         if p.startswith("/api/approvals/"):
-            parts=p.split('/'); aid=parts[3]; action=parts[4] if len(parts)>4 else ''
-            with connect() as c: ok=resolve_approval(c,aid,action=="approve")
-            self.send_json({"ok":ok}); return
+            parts=p.split('/')
+            if len(parts)!=5 or parts[4] not in ("approve","reject"):
+                self.send_json({"error":"Unknown approval action"},400); return
+            aid,action=parts[3:]
+            with connect() as c:
+                c.execute("BEGIN IMMEDIATE")
+                owned=c.execute("SELECT id FROM approvals WHERE id=? AND workspace_id=? AND status='PENDING'",(aid,WORKSPACE_ID)).fetchone()
+                if not owned:
+                    self.send_json({"error":"Pending approval not found"},404); return
+                ok=resolve_approval(c,aid,action=="approve")
+            self.send_json({"ok":ok},200 if ok else 409); return
         if p == "/api/brain":
             title=(data.get("title") or "").strip(); content=(data.get("content") or "").strip(); kind=(data.get("kind") or "note").strip()
             if not title or not content: self.send_json({"error":"title and content required"},400); return

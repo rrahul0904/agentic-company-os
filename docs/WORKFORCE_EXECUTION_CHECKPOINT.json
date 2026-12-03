@@ -1,5 +1,5 @@
 {
-  "checkpoint": "V02-01",
+  "checkpoint": "V02-02",
   "baseline": "5c4b0bd430ed6ffdac959e2faee2b13d238c33c7",
   "requirements": [
     {
@@ -25,14 +25,41 @@
       "id": "WF-ISO-01",
       "status": "TESTED",
       "scope": "Scoped agent/context/dependency lookup, not complete tenant isolation"
+    },
+    {
+      "id": "WF-API-01",
+      "status": "TESTED",
+      "scope": "HTTP dashboard returns persisted task results and workspace-scoped aggregates"
+    },
+    {
+      "id": "WF-API-02",
+      "status": "TESTED",
+      "scope": "Invalid action, missing or already resolved approval, malformed data rejected"
+    },
+    {
+      "id": "WF-UI-01",
+      "status": "IMPLEMENTED",
+      "scope": "Dashboard task results, honest approval/cost status, section links, form errors. Syntax checked; browser blocked."
+    },
+    {
+      "id": "WF-BRAIN-01",
+      "status": "TESTED",
+      "scope": "Existing knowledge insert/read preserved in local API tests"
     }
   ],
   "test": {
     "command": "python -m unittest discover -s prototype/tests -v",
-    "passed": 10,
+    "passed": 12,
     "failed": 0,
-    "scope": "Reconstructed hash-matched engine and database plus two test files. Provider mocked."
+    "scope": "Hash-matched reconstructed Python/HTML files, real loopback HTTP and SQLite, provider mocked for success/approval. Node syntax check passed.",
+    "browser": {
+      "command": "python prototype/tests/browser_acceptance.py",
+      "result": "BLOCKED",
+      "error": "Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR",
+      "screenshots": 0
+    }
   },
-  "acceptance": "Not accepted; no live provider, full checkout, browser, production budget enforcement, connector, or independent certification.",
-  "next": "Add workspace-scoped delegation/task API and authenticated access, provider usage accounting and durable execution."
+  "acceptance": "Not accepted; source private workflows, complete inventory, live provider, complete repository regression, browser, production identity, budget enforcement, connector, and independent certification unverified.",
+  "next": "Complete authenticated workspace boundaries, durable execution and measured spend; run browser acceptance in an authorized environment.",
+  "previous_commit": "288bf8763816133bd6a5935f862faa2ce12a8fa6"
 }
