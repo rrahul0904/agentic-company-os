@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from db import emit, now
 from task_execution import execute_task, ExecutionUnavailable
 from artifacts import create_from_task
+from pause_controls import task_held
 
 SENSITIVE_PATTERNS = {
     "BULK_MESSAGE": re.compile(r"\b(send|email|message|dm)\b.*\b(all|bulk|campaign|customers|leads)\b", re.I),
@@ -94,8 +95,12 @@ def advance(conn, delegation_id):
     while progressed:
         progressed = False
         for task in tasks:
+            # The claim and hold check share a write transaction. A claimed step may finish;
+            # a later step cannot start after a pause commits.
+            conn.execute("BEGIN IMMEDIATE")
             task = conn.execute("SELECT * FROM tasks WHERE id=?",(task["id"],)).fetchone()
-            if task["status"] != "QUEUED" or not dependencies_done(conn,task):
+            if task["status"] != "QUEUED" or not dependencies_done(conn,task) or task_held(conn,workspace_id,task):
+                conn.commit()
                 continue
             conn.execute("UPDATE tasks SET status='RUNNING', updated_at=? WHERE id=?",(now(),task["id"]))
             conn.execute("UPDATE agents SET status='RUNNING' WHERE id=?",(task["assigned_agent_id"],))
@@ -126,11 +131,23 @@ def advance(conn, delegation_id):
             conn.commit()
             progressed = True
         tasks = conn.execute("SELECT * FROM tasks WHERE delegation_id=? ORDER BY created_at,id",(delegation_id,)).fetchall()
+    conn.execute("BEGIN IMMEDIATE")
+    tasks = conn.execute("SELECT * FROM tasks WHERE delegation_id=?",(delegation_id,)).fetchall()
     statuses = [t["status"] for t in tasks]
     if statuses and all(s=="SUCCEEDED" for s in statuses):
-        conn.execute("UPDATE delegations SET status='SUCCEEDED', updated_at=? WHERE id=?",(now(),delegation_id))
-        emit(conn,workspace_id,"DELEGATION","INFO","Delegation completed",{"delegation_id":delegation_id})
-        conn.commit()
+        changed=conn.execute("UPDATE delegations SET status='SUCCEEDED', updated_at=? WHERE id=? AND status!='SUCCEEDED'",(now(),delegation_id)).rowcount
+        if changed:
+            emit(conn,workspace_id,"DELEGATION","INFO","Delegation completed",{"delegation_id":delegation_id})
+    elif statuses and all(s in ('QUEUED','SUCCEEDED') for s in statuses):
+        waiting=any(t['status']=='QUEUED' and dependencies_done(conn,t) and task_held(conn,workspace_id,t) for t in tasks)
+        conn.execute("UPDATE delegations SET status=?, updated_at=? WHERE id=? AND status IN ('RUNNING','PAUSED')",('PAUSED' if waiting else 'RUNNING',now(),delegation_id))
+    conn.commit()
+
+def resume_pending(conn, workspace_id):
+    ids=[r['id'] for r in conn.execute("SELECT id FROM delegations WHERE workspace_id=? AND status IN ('RUNNING','PAUSED')",(workspace_id,))]
+    for did in ids:
+        advance(conn,did)
+
 
 def resolve_approval(conn, approval_id, approve: bool):
     approval = conn.execute("SELECT * FROM approvals WHERE id=?",(approval_id,)).fetchone()

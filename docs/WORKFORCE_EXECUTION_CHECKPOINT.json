@@ -1,5 +1,5 @@
 {
-  "checkpoint": "V02-03",
+  "checkpoint": "V02-04A",
   "baseline": "5c4b0bd430ed6ffdac959e2faee2b13d238c33c7",
   "requirements": [
     {
@@ -65,27 +65,47 @@
       "id": "WF-DB-01",
       "status": "TESTED",
       "scope": "HTTP handlers close SQLite connections; no ResourceWarning in focused suite"
+    },
+    {
+      "id": "WF-16",
+      "status": "TESTED",
+      "scope": "Employee hold blocks new execution at safe boundary; compose with company and task hold; fixture tests only",
+      "test": "test_pause_contract.py"
+    },
+    {
+      "id": "WF-17",
+      "status": "TESTED",
+      "scope": "Company pause persists, in-flight claimed step finishes, resume preserves completed artifacts",
+      "test": "test_pause_contract.py"
+    },
+    {
+      "id": "WF-PAUSE-TASK-01",
+      "status": "TESTED",
+      "scope": "Task hold; scoped subject checks; idempotent event recording",
+      "test": "test_pause_contract.py"
+    },
+    {
+      "id": "WF-PAUSE-UI-01",
+      "status": "IMPLEMENTED",
+      "scope": "Pause/resume UI wired to scoped local API; browser not verified; owner authorization not implemented"
     }
   ],
   "test": {
-    "command": "python -W default -m unittest discover -s prototype/tests -v",
-    "passed": 14,
+    "command": "python -W error::ResourceWarning -m unittest discover -s prototype/tests -v",
+    "passed": 19,
     "failed": 0,
-    "resource_warnings": 0,
-    "scope": "Hash-matched reconstructed prototype files, real loopback HTTP and SQLite, provider mocked for successful drafts. Node syntax check passed.",
-    "browser": {
-      "command": "python prototype/tests/browser_acceptance.py",
-      "result": "BLOCKED",
-      "error": "Earlier attempt: Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR; expanded browser test not executed",
-      "screenshots": 0
-    },
+    "scope": "Reconstructed prototype, fixture provider; actual loopback HTTP and SQLite; threaded safe-point test; JavaScript syntax checked. Specification-based tests from documented public behavior; not live source comparison.",
     "prior_ci": {
-      "commit": "735b8c0443d5628c8ee640beddf95b67eb81fecc",
-      "run_id": 47191362077,
+      "commit": "6ee7715348166be565e83f735d41435bd59bae3a",
+      "run_id": 47192117993,
       "result": "success"
+    },
+    "browser": {
+      "result": "BLOCKED",
+      "error": "Prior environment policy prevented localhost Chromium navigation; not rerun"
     }
   },
   "acceptance": "Not accepted; source private workflows, complete inventory, live provider, complete repository regression, browser, production identity, budget enforcement, connector, and independent certification unverified.",
-  "next": "Implement authenticated production workspace boundaries, employee and company pause, preflight hard budget reservation, durable queued execution, then live provider acceptance.",
-  "previous_commit": "735b8c0443d5628c8ee640beddf95b67eb81fecc"
+  "next": "Preflight budget reservation and usage settlement, authenticated owner boundary, durable execution/recovery; direct source and browser acceptance remain open.",
+  "previous_commit": "6ee7715348166be565e83f735d41435bd59bae3a"
 }

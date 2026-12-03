@@ -61,6 +61,8 @@ def init_db(conn):
     """)
     from artifacts import init_artifacts
     init_artifacts(conn)
+    from pause_controls import init_pause_controls
+    init_pause_controls(conn)
     conn.commit()
 
 def seed(conn):

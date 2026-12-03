@@ -5,7 +5,8 @@ from pathlib import Path
 from contextlib import closing
 import json, os
 from db import connect, init_db, seed, now, emit
-from engine import create_delegation, resolve_approval
+from engine import create_delegation, resolve_approval, resume_pending
+from pause_controls import holds, set_hold
 from artifacts import list_artifacts, revisions, revise
 
 ROOT = Path(__file__).parent
@@ -34,8 +35,16 @@ class Handler(SimpleHTTPRequestHandler):
         if p == "/api/dashboard":
             agents=rows("SELECT * FROM agents WHERE workspace_id=? ORDER BY manager DESC, department,name",(WORKSPACE_ID,))
             delegations=rows("SELECT * FROM delegations WHERE workspace_id=? ORDER BY created_at DESC LIMIT 12",(WORKSPACE_ID,))
+            with closing(connect()) as c, c:
+                active_holds=holds(c,WORKSPACE_ID)
+            company_paused=('company',WORKSPACE_ID) in active_holds
+            for agent in agents:
+                agent['paused']=('employee',agent['id']) in active_holds
             for delegation in delegations:
                 delegation["tasks"]=rows("SELECT t.id,t.title,t.assigned_agent_id,t.status,t.result,t.depends_on FROM tasks t JOIN delegations d ON d.id=t.delegation_id WHERE d.id=? AND d.workspace_id=? ORDER BY t.created_at,t.id",(delegation["id"],WORKSPACE_ID))
+                for task in delegation['tasks']:
+                    task['paused']=('task',task['id']) in active_holds
+                    task['held']=company_paused or task['paused'] or ('employee',task['assigned_agent_id']) in active_holds
             approvals=rows("SELECT * FROM approvals WHERE workspace_id=? AND status='PENDING' ORDER BY created_at DESC",(WORKSPACE_ID,))
             workflows=rows("SELECT * FROM workflows WHERE workspace_id=? ORDER BY name",(WORKSPACE_ID,))
             events=rows("SELECT * FROM events WHERE workspace_id=? ORDER BY id DESC LIMIT 20",(WORKSPACE_ID,))
@@ -46,7 +55,7 @@ class Handler(SimpleHTTPRequestHandler):
             total_dlgs=len(rows("SELECT id FROM delegations WHERE workspace_id=?",(WORKSPACE_ID,)))
             ok_dlgs=len(rows("SELECT id FROM delegations WHERE workspace_id=? AND status='SUCCEEDED'",(WORKSPACE_ID,)))
             success=None if total_dlgs==0 else round(ok_dlgs/total_dlgs*100,1)
-            self.send_json({"workspace":row("SELECT * FROM workspaces WHERE id=?",(WORKSPACE_ID,)),"agents":agents,"delegations":delegations,"approvals":approvals,"workflows":workflows,"events":events,"brain":brain,"kpis":{"activeAgents":active,"tasksCompleted":task_count,"cost":round(cost,2),"costMetered":False,"successRate":success}}); return
+            self.send_json({"companyPaused":company_paused,"workspace":row("SELECT * FROM workspaces WHERE id=?",(WORKSPACE_ID,)),"agents":agents,"delegations":delegations,"approvals":approvals,"workflows":workflows,"events":events,"brain":brain,"kpis":{"activeAgents":active,"tasksCompleted":task_count,"cost":round(cost,2),"costMetered":False,"successRate":success}}); return
         if p == "/api/artifacts":
             with closing(connect()) as c, c: self.send_json({"artifacts":list_artifacts(c,WORKSPACE_ID)})
             return
@@ -84,6 +93,17 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json({"error":"Invalid JSON request"},400); return
         if any(not isinstance(v,str) for v in data.values()):
             self.send_json({"error":"String fields required"},400); return
+        if p == "/api/pause":
+            scope,subject,action=data.get('scope'),data.get('subject_id'),data.get('action')
+            if scope not in ('company','employee','task') or action not in ('pause','resume') or not subject:
+                self.send_json({'error':'Invalid pause request'},400); return
+            with closing(connect()) as c, c:
+                c.execute('BEGIN IMMEDIATE')
+                if not set_hold(c,WORKSPACE_ID,scope,subject,action=='pause'):
+                    self.send_json({'error':'Subject not found'},404); return
+                c.commit()
+                if action=='resume': resume_pending(c,WORKSPACE_ID)
+            self.send_json({'ok':True},200); return
         if p == "/api/delegations":
             goal=(data.get("goal") or "").strip()
             if not goal or len(goal)>4000: self.send_json({"error":"Goal must be 1–4000 characters"},400); return
