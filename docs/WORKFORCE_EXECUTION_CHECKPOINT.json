@@ -1,5 +1,5 @@
 {
-  "checkpoint": "V02-05B",
+  "checkpoint": "V02-05C",
   "baseline": "5c4b0bd430ed6ffdac959e2faee2b13d238c33c7",
   "requirements": [
     {
@@ -163,17 +163,46 @@
       "status": "TESTED",
       "scope": "Explicit active employee assignment, one task and saved text artifact through HTTP, provider fixture. Dependency, auto pick and source task inspector pending.",
       "test": "test_people.py"
+    },
+    {
+      "id": "WF-08",
+      "status": "PARTIALLY IMPLEMENTED",
+      "scope": "Persistent company conversations using existing operations employee and queued draft model adapter; new, rename, archive, restore, history scoped to conversation. Goal proposal confirmation, streaming, cancellation, attachments, citations and member privacy pending.",
+      "test": "test_conversations.py"
+    },
+    {
+      "id": "WF-09",
+      "status": "PARTIALLY IMPLEMENTED",
+      "scope": "Persistent employee conversations tied to active employee; replies go through existing provider controls. Fixture tested. Employee inspector and live source/browser acceptance pending.",
+      "test": "test_conversations.py"
     }
   ],
   "test": {
     "command": "python -W error::ResourceWarning -m unittest discover -s prototype/tests -v",
-    "passed": 36,
+    "passed": 40,
     "failed": 0,
-    "scope": "Real loopback HTTP and SQLite, fixture provider; source-documentation-derived contracts; Node syntax check passed. Direct source differential and browser pending."
+    "scope": "Actual local HTTP and SQLite, fixture provider, JS syntax validation. No live provider or source differential.",
+    "prior_ci": [
+      {
+        "commit": "53d3d9f5ad95b14c854ada1fc41969dac1df2380",
+        "run_id": 47199646794,
+        "result": "success"
+      },
+      {
+        "commit": "729d24ef15205e0e1c6327fb5be578e45d6b0721",
+        "run_id": 47200303427,
+        "result": "success"
+      }
+    ],
+    "browser": {
+      "result": "BLOCKED",
+      "error": "V02-05B local Chromium Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR; V02-05C not browser verified"
+    },
+    "process_check": "V02-05B: isolated web subprocess queued task, web stopped, separate worker subprocess persisted disabled-provider failure; passed."
   },
   "acceptance": "Not accepted; source private workflows, complete inventory, live provider, complete repository regression, browser, production identity, budget enforcement, connector, and independent certification unverified.",
-  "next": "Employee archive/reassignment, company and employee persistent chat with proposal confirmation, production auth and durable storage; source-equivalent screens and browser acceptance remain open.",
-  "previous_commit": "53d3d9f5ad95b14c854ada1fc41969dac1df2380",
+  "next": "Source-derived goal proposals with owner approval and validated plans; employee archive/reassign, skills, scoped knowledge, exact connector approvals; complete production identity and deployment gates.",
+  "previous_commit": "729d24ef15205e0e1c6327fb5be578e45d6b0721",
   "budget_configuration": {
     "environment": "AGENTIC_BUDGET_POLICY",
     "unit": "USD micro-units (1 USD = 1,000,000 micro-units). Rates are micro-units per million tokens.",

@@ -146,7 +146,8 @@ def advance(conn, delegation_id):
                     conn.execute("UPDATE delegations SET status='FAILED', updated_at=? WHERE id=?",(now(),delegation_id))
                     emit(conn,workspace_id,"TASK","WARNING","Draft execution failed",{"task_id":task["id"]})
                     return
-                create_from_task(conn, workspace_id, task["id"], task["title"], result)
+                if not conn.execute("SELECT 1 FROM conversation_turns WHERE task_id=?",(task["id"],)).fetchone():
+                    create_from_task(conn, workspace_id, task["id"], task["title"], result)
                 conn.execute("UPDATE tasks SET status='SUCCEEDED', result=?, updated_at=? WHERE id=?",(result,now(),task["id"]))
                 conn.execute("UPDATE agents SET status='IDLE', tasks_done=tasks_done+1 WHERE id=?",(task["assigned_agent_id"],))
                 emit(conn,workspace_id,"TASK","INFO",f"{task['title']} draft completed",{"task_id":task["id"]})

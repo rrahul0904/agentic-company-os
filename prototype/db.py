@@ -69,6 +69,8 @@ def init_db(conn):
     init_owner_auth(conn)
     from people import init_people
     init_people(conn)
+    from conversations import init_conversations
+    init_conversations(conn)
     conn.commit()
 
 def seed(conn):

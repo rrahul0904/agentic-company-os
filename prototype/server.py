@@ -7,6 +7,7 @@ import json, os
 from db import connect, init_db, seed, now, emit
 from engine import create_delegation, resolve_approval, resume_pending, create_direct_task
 from people import roster, add_department, save_draft, activate
+from conversations import create_conversation, list_conversations, update_conversation, get_turns, submit_turn
 from pause_controls import holds, set_hold
 from budgets import usage_summary
 from owner_auth import owner_config, login, logout, session_cookie, session_valid
@@ -81,6 +82,15 @@ class Handler(SimpleHTTPRequestHandler):
             ok_dlgs=len(rows("SELECT id FROM delegations WHERE workspace_id=? AND status='SUCCEEDED'",(WORKSPACE_ID,)))
             success=None if total_dlgs==0 else round(ok_dlgs/total_dlgs*100,1)
             self.send_json({"authRequired":OWNER_CONFIG is not None,"queueMode":QUEUE_MODE,"companyPaused":company_paused,"usage":usage,"workspace":row("SELECT * FROM workspaces WHERE id=?",(WORKSPACE_ID,)),"agents":agents,"delegations":delegations,"approvals":approvals,"workflows":workflows,"events":events,"brain":brain,"kpis":{"activeAgents":active,"tasksCompleted":task_count,"cost":round(cost,2),"costMetered":False,"successRate":success}}); return
+        if p == '/api/conversations':
+            with closing(connect()) as c: self.send_json({'conversations':list_conversations(c,WORKSPACE_ID)})
+            return
+        if p.startswith('/api/conversations/'):
+            parts=p.split('/')
+            if len(parts)!=5 or parts[4]!='turns': self.send_json({'error':'Unknown conversation route'},404);return
+            with closing(connect()) as c: turns=get_turns(c,WORKSPACE_ID,parts[3])
+            if turns is None: self.send_json({'error':'Conversation not found'},404);return
+            self.send_json({'turns':turns});return
         if p == "/api/people":
             with closing(connect()) as c: self.send_json(roster(c,WORKSPACE_ID))
             return
@@ -130,6 +140,23 @@ class Handler(SimpleHTTPRequestHandler):
         if p == '/api/auth/logout':
             with closing(connect()) as c: logout(c,self.headers.get('Cookie'))
             self.send_json({'ok':True},200,session_cookie('')); return
+        if p=='/api/conversations' or p.startswith('/api/conversations/'):
+            try:
+                with closing(connect()) as c, c:
+                    c.execute('BEGIN IMMEDIATE')
+                    if p=='/api/conversations':
+                        result={'id':create_conversation(c,WORKSPACE_ID,data.get('employee_id',''),data.get('title',''))}
+                    else:
+                        parts=p.split('/')
+                        if len(parts)!=5: raise ValueError('Unknown conversation route')
+                        if parts[4]=='turns': result={'id':submit_turn(c,WORKSPACE_ID,parts[3],data.get('message',''),deferred=QUEUE_MODE)}
+                        elif parts[4]=='update':
+                            if not update_conversation(c,WORKSPACE_ID,parts[3],data.get('action',''),data.get('title','')): raise ValueError('Conversation not found')
+                            result={'ok':True}
+                        else: raise ValueError('Unknown conversation route')
+                self.send_json(result,201);return
+            except ValueError as exc:
+                self.send_json({'error':str(exc)},400);return
         if p in ('/api/departments','/api/employees/draft','/api/employees/activate','/api/tasks'):
             try:
                 with closing(connect()) as c, c:

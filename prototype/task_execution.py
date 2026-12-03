@@ -72,4 +72,10 @@ def execute_task(conn, dlg, task):
                 raise ExecutionUnavailable('Pinned employee model is not configured')
             role=profile['role']+'\nInstructions: '+profile['instructions']+'\nResponsibilities: '+profile['responsibilities']
             department=profile['department']
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_turns'").fetchone() and 'id' in task.keys():
+        from conversations import chat_context
+        chat=chat_context(conn,workspace,task['id'])
+        if chat is not None:
+            role=('Company assistant' if chat['company'] else role)+'\nAnswer the latest message in context. Do not execute changes, approve actions or claim that tools were used.'
+            dependencies=chat['history']
     return budgeted_draft(conn, dlg, task, department, role, context, dependencies)
