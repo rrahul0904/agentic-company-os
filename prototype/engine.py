@@ -61,7 +61,7 @@ def plan_goal(goal: str):
         ]
     return tasks
 
-def create_delegation(conn, workspace_id, goal):
+def create_delegation(conn, workspace_id, goal, deferred=False):
     did = id_("dlg")
     ts = now()
     conn.execute("INSERT INTO delegations VALUES(?,?,?,?,?,?,?,?)",
@@ -75,10 +75,10 @@ def create_delegation(conn, workspace_id, goal):
         action = goal if i == len(plan)-1 else None
         conn.execute("INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?)",
                      (task_ids[i],did,item["title"],item["agent"],"QUEUED",json.dumps(deps),action,None,ts,ts))
-    conn.execute("UPDATE delegations SET status='RUNNING', updated_at=? WHERE id=?",(now(),did))
+    conn.execute("UPDATE delegations SET status=?, updated_at=? WHERE id=?",("QUEUED" if deferred else "RUNNING",now(),did))
     emit(conn,workspace_id,"DELEGATION","INFO",f"Delegation created: {goal}",{"delegation_id":did,"tasks":len(plan)})
     conn.commit()
-    advance(conn, did)
+    if not deferred: advance(conn, did)
     return did
 
 def dependencies_done(conn, task):
@@ -91,6 +91,8 @@ def advance(conn, delegation_id):
     dlg = conn.execute("SELECT * FROM delegations WHERE id=?",(delegation_id,)).fetchone()
     if not dlg: return
     workspace_id = dlg["workspace_id"]
+    with conn:
+        conn.execute("UPDATE delegations SET status='RUNNING' WHERE id=? AND status='QUEUED'",(delegation_id,))
     tasks = conn.execute("SELECT * FROM tasks WHERE delegation_id=? ORDER BY created_at,id",(delegation_id,)).fetchall()
     progressed = True
     while progressed:
@@ -150,13 +152,13 @@ def advance(conn, delegation_id):
         conn.execute("UPDATE delegations SET status=?, updated_at=? WHERE id=? AND status IN ('RUNNING','PAUSED')",('PAUSED' if waiting else 'RUNNING',now(),delegation_id))
     conn.commit()
 
-def resume_pending(conn, workspace_id):
-    ids=[r['id'] for r in conn.execute("SELECT id FROM delegations WHERE workspace_id=? AND status IN ('RUNNING','PAUSED','WAITING_BUDGET')",(workspace_id,))]
+def resume_pending(conn, workspace_id, deferred=False):
+    ids=[r['id'] for r in conn.execute("SELECT id FROM delegations WHERE workspace_id=? AND status IN ('QUEUED','RUNNING','PAUSED','WAITING_BUDGET')",(workspace_id,))]
     for did in ids:
         with conn:
             conn.execute("UPDATE tasks SET status='QUEUED', result=NULL WHERE delegation_id=? AND status='WAITING_BUDGET'",(did,))
             conn.execute("UPDATE delegations SET status='RUNNING' WHERE id=? AND status='WAITING_BUDGET'",(did,))
-        advance(conn,did)
+        if not deferred: advance(conn,did)
 
 
 def resolve_approval(conn, approval_id, approve: bool):

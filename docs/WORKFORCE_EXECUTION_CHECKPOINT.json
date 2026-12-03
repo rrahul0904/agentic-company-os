@@ -1,5 +1,5 @@
 {
-  "checkpoint": "V02-04C",
+  "checkpoint": "V02-05A",
   "baseline": "5c4b0bd430ed6ffdac959e2faee2b13d238c33c7",
   "requirements": [
     {
@@ -127,33 +127,38 @@
       "id": "WF-AUTH-UI",
       "status": "IMPLEMENTED",
       "scope": "Local sign-in and sign-out pages/controls; syntax checked, browser pending"
+    },
+    {
+      "id": "WF-14",
+      "status": "PARTIALLY IMPLEMENTED",
+      "scope": "Single-host SQLite queue mode, separate POSIX worker process, HTTP returns before fixture work.",
+      "test": "test_worker.py"
+    },
+    {
+      "id": "WF-15",
+      "status": "PARTIALLY IMPLEMENTED",
+      "scope": "Exclusive local process lock, recover unreserved claims, quarantine reserved interrupted tasks without replay. Distributed leases and reconciliation UI pending.",
+      "test": "test_worker.py"
     }
   ],
   "test": {
     "command": "python -W error::ResourceWarning -m unittest discover -s prototype/tests -v",
-    "passed": 28,
+    "passed": 32,
     "failed": 0,
-    "scope": "Actual local SQLite/HTTP; fixture provider, JavaScript syntax checks; documented behavioral specification tests, not live source differential tests.",
+    "scope": "Reconstructed prototype, actual SQLite and HTTP, fixture model provider. Worker tick tested; no live source differential test.",
+    "prior_ci": {
+      "commit": "672f506716e079409e37282c86848c18de6c62b0",
+      "run_id": 47195357911,
+      "result": "success"
+    },
     "browser": {
       "result": "BLOCKED",
-      "error": "Chromium retry at prior commit failed with net::ERR_BLOCKED_BY_ADMINISTRATOR; no screenshots."
-    },
-    "prior_ci": [
-      {
-        "commit": "f253e259e8f5b3ca6ca2769ae3348f3634cbaecd",
-        "run_id": 47193946426,
-        "result": "success"
-      },
-      {
-        "commit": "1ed7be5be7e17d4e22178608388e029ca788af49",
-        "run_id": 47194671743,
-        "result": "success"
-      }
-    ]
+      "error": "Prior localhost restriction; not rerun for this revision"
+    }
   },
   "acceptance": "Not accepted; source private workflows, complete inventory, live provider, complete repository regression, browser, production identity, budget enforcement, connector, and independent certification unverified.",
-  "next": "Durable queue and recovery; production identity, roles and workspace membership; employee/departments CRUD and company chat. Complete source authenticated investigation, browser, live provider and deployment acceptance remain unresolved.",
-  "previous_commit": "1ed7be5be7e17d4e22178608388e029ca788af49",
+  "next": "Employee hiring, configuration and versioned activation; explicit task assignment; department CRUD and company chat; production runtime remains open.",
+  "previous_commit": "672f506716e079409e37282c86848c18de6c62b0",
   "budget_configuration": {
     "environment": "AGENTIC_BUDGET_POLICY",
     "unit": "USD micro-units (1 USD = 1,000,000 micro-units). Rates are micro-units per million tokens.",
@@ -183,5 +188,11 @@
     ],
     "verifier_command": "python prototype/owner_auth.py",
     "warning": "Generate verifier locally; do not commit credentials. Do not expose this prototype publicly. Production identity, role membership, TLS and independent security review required."
+  },
+  "worker": {
+    "mode": "AGENTIC_QUEUE_MODE=1 on both local processes",
+    "web": "python prototype/server.py",
+    "worker": "python prototype/worker.py",
+    "caution": "Single host POSIX local filesystem only. Not production/distributed deployment. Model provider disabled by default."
   }
 }

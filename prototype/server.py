@@ -14,6 +14,7 @@ from artifacts import list_artifacts, revisions, revise
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
 OWNER_CONFIG=owner_config()
+QUEUE_MODE=os.environ.get("AGENTIC_QUEUE_MODE")=="1" or os.environ.get("AGENTIC_ENABLE_PROVIDER")=="1"
 conn = connect(); init_db(conn); WORKSPACE_ID = seed(conn)
 
 def rows(sql, params=()):
@@ -78,7 +79,7 @@ class Handler(SimpleHTTPRequestHandler):
             total_dlgs=len(rows("SELECT id FROM delegations WHERE workspace_id=?",(WORKSPACE_ID,)))
             ok_dlgs=len(rows("SELECT id FROM delegations WHERE workspace_id=? AND status='SUCCEEDED'",(WORKSPACE_ID,)))
             success=None if total_dlgs==0 else round(ok_dlgs/total_dlgs*100,1)
-            self.send_json({"authRequired":OWNER_CONFIG is not None,"companyPaused":company_paused,"usage":usage,"workspace":row("SELECT * FROM workspaces WHERE id=?",(WORKSPACE_ID,)),"agents":agents,"delegations":delegations,"approvals":approvals,"workflows":workflows,"events":events,"brain":brain,"kpis":{"activeAgents":active,"tasksCompleted":task_count,"cost":round(cost,2),"costMetered":False,"successRate":success}}); return
+            self.send_json({"authRequired":OWNER_CONFIG is not None,"queueMode":QUEUE_MODE,"companyPaused":company_paused,"usage":usage,"workspace":row("SELECT * FROM workspaces WHERE id=?",(WORKSPACE_ID,)),"agents":agents,"delegations":delegations,"approvals":approvals,"workflows":workflows,"events":events,"brain":brain,"kpis":{"activeAgents":active,"tasksCompleted":task_count,"cost":round(cost,2),"costMetered":False,"successRate":success}}); return
         if p == "/api/artifacts":
             with closing(connect()) as c, c: self.send_json({"artifacts":list_artifacts(c,WORKSPACE_ID)})
             return
@@ -126,7 +127,7 @@ class Handler(SimpleHTTPRequestHandler):
             with closing(connect()) as c: logout(c,self.headers.get('Cookie'))
             self.send_json({'ok':True},200,session_cookie('')); return
         if p == "/api/budget/retry":
-            with closing(connect()) as c, c: resume_pending(c,WORKSPACE_ID)
+            with closing(connect()) as c, c: resume_pending(c,WORKSPACE_ID,deferred=QUEUE_MODE)
             self.send_json({'ok':True},200); return
         if p == "/api/pause":
             scope,subject,action=data.get('scope'),data.get('subject_id'),data.get('action')
@@ -137,12 +138,12 @@ class Handler(SimpleHTTPRequestHandler):
                 if not set_hold(c,WORKSPACE_ID,scope,subject,action=='pause'):
                     self.send_json({'error':'Subject not found'},404); return
                 c.commit()
-                if action=='resume': resume_pending(c,WORKSPACE_ID)
+                if action=='resume': resume_pending(c,WORKSPACE_ID,deferred=QUEUE_MODE)
             self.send_json({'ok':True},200); return
         if p == "/api/delegations":
             goal=(data.get("goal") or "").strip()
             if not goal or len(goal)>4000: self.send_json({"error":"Goal must be 1–4000 characters"},400); return
-            with closing(connect()) as c, c: did=create_delegation(c,WORKSPACE_ID,goal)
+            with closing(connect()) as c, c: did=create_delegation(c,WORKSPACE_ID,goal,deferred=QUEUE_MODE)
             self.send_json({"id":did},201); return
         if p.startswith("/api/approvals/"):
             parts=p.split('/')
@@ -182,4 +183,7 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     port=int(os.environ.get("PORT","8080"));
     print(f"Agentic Company OS prototype: http://127.0.0.1:{port}")
-    ThreadingHTTPServer(("127.0.0.1",port),Handler).serve_forever()
+    from worker import execution_lock
+    from contextlib import nullcontext
+    with (nullcontext() if QUEUE_MODE else execution_lock()):
+        ThreadingHTTPServer(("127.0.0.1",port),Handler).serve_forever()
