@@ -63,4 +63,13 @@ def execute_task(conn, dlg, task):
         if not row or row["status"] != "SUCCEEDED" or not row["result"]:
             raise ExecutionUnavailable("Missing dependency deliverable")
         dependencies.append({"title": row["title"], "result": row["result"]})
-    return budgeted_draft(conn, dlg, task, agent["department"], agent["role"], context, dependencies)
+    role,department=agent['role'],agent['department']
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_profiles'").fetchone():
+        pinned=conn.execute('SELECT profile FROM task_profiles WHERE task_id=?',(task['id'],)).fetchone() if 'id' in task.keys() else None
+        if pinned:
+            profile=json.loads(pinned['profile'])
+            if profile['model']!='Auto' and profile['model']!=os.environ.get('AGENTIC_DRAFT_MODEL'):
+                raise ExecutionUnavailable('Pinned employee model is not configured')
+            role=profile['role']+'\nInstructions: '+profile['instructions']+'\nResponsibilities: '+profile['responsibilities']
+            department=profile['department']
+    return budgeted_draft(conn, dlg, task, department, role, context, dependencies)

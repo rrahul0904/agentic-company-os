@@ -5,7 +5,8 @@ from pathlib import Path
 from contextlib import closing
 import json, os
 from db import connect, init_db, seed, now, emit
-from engine import create_delegation, resolve_approval, resume_pending
+from engine import create_delegation, resolve_approval, resume_pending, create_direct_task
+from people import roster, add_department, save_draft, activate
 from pause_controls import holds, set_hold
 from budgets import usage_summary
 from owner_auth import owner_config, login, logout, session_cookie, session_valid
@@ -80,6 +81,9 @@ class Handler(SimpleHTTPRequestHandler):
             ok_dlgs=len(rows("SELECT id FROM delegations WHERE workspace_id=? AND status='SUCCEEDED'",(WORKSPACE_ID,)))
             success=None if total_dlgs==0 else round(ok_dlgs/total_dlgs*100,1)
             self.send_json({"authRequired":OWNER_CONFIG is not None,"queueMode":QUEUE_MODE,"companyPaused":company_paused,"usage":usage,"workspace":row("SELECT * FROM workspaces WHERE id=?",(WORKSPACE_ID,)),"agents":agents,"delegations":delegations,"approvals":approvals,"workflows":workflows,"events":events,"brain":brain,"kpis":{"activeAgents":active,"tasksCompleted":task_count,"cost":round(cost,2),"costMetered":False,"successRate":success}}); return
+        if p == "/api/people":
+            with closing(connect()) as c: self.send_json(roster(c,WORKSPACE_ID))
+            return
         if p == "/api/artifacts":
             with closing(connect()) as c, c: self.send_json({"artifacts":list_artifacts(c,WORKSPACE_ID)})
             return
@@ -126,6 +130,22 @@ class Handler(SimpleHTTPRequestHandler):
         if p == '/api/auth/logout':
             with closing(connect()) as c: logout(c,self.headers.get('Cookie'))
             self.send_json({'ok':True},200,session_cookie('')); return
+        if p in ('/api/departments','/api/employees/draft','/api/employees/activate','/api/tasks'):
+            try:
+                with closing(connect()) as c, c:
+                    c.execute('BEGIN IMMEDIATE')
+                    if p=='/api/departments':
+                        add_department(c,WORKSPACE_ID,data.get('name',''),data.get('description',''));result={'ok':True}
+                    elif p=='/api/employees/draft': result=save_draft(c,WORKSPACE_ID,data)
+                    elif p=='/api/employees/activate':
+                        activate(c,WORKSPACE_ID,data.get('employee_id',''),data.get('version',''));result={'ok':True}
+                    else:
+                        title,brief=data.get('title','').strip(),data.get('brief','').strip()
+                        if not title or not brief or len(title)>200 or len(brief)>4000: raise ValueError('Title and brief required')
+                        result={'id':create_direct_task(c,WORKSPACE_ID,data.get('employee_id',''),title,brief,deferred=QUEUE_MODE)}
+                self.send_json(result,201);return
+            except ValueError as exc:
+                self.send_json({'error':str(exc)},400);return
         if p == "/api/budget/retry":
             with closing(connect()) as c, c: resume_pending(c,WORKSPACE_ID,deferred=QUEUE_MODE)
             self.send_json({'ok':True},200); return

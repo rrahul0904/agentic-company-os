@@ -6,6 +6,7 @@ from task_execution import execute_task, ExecutionUnavailable
 from artifacts import create_from_task
 from pause_controls import task_held
 from budgets import BudgetWait
+from people import pin_profile
 
 SENSITIVE_PATTERNS = {
     "BULK_MESSAGE": re.compile(r"\b(send|email|message|dm)\b.*\b(all|bulk|campaign|customers|leads)\b", re.I),
@@ -81,6 +82,17 @@ def create_delegation(conn, workspace_id, goal, deferred=False):
     if not deferred: advance(conn, did)
     return did
 
+def create_direct_task(conn, workspace_id, employee, title, brief, deferred=False):
+    if not conn.execute('SELECT 1 FROM agents WHERE workspace_id=? AND id=?',(workspace_id,employee)).fetchone():
+        raise ValueError('Activate an employee before assigning work')
+    did,tid,ts=id_('dlg'),id_('tsk'),now()
+    conn.execute('INSERT INTO delegations VALUES(?,?,?,?,?,?,?,?)',(did,workspace_id,brief,'QUEUED' if deferred else 'RUNNING',employee,0,ts,ts))
+    conn.execute('INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?)',(tid,did,title,employee,'QUEUED','[]',brief,None,ts,ts))
+    emit(conn,workspace_id,'TASK','INFO','Direct assignment: '+title,{'task_id':tid})
+    if not deferred: advance(conn,did)
+    return did
+
+
 def dependencies_done(conn, task):
     deps = json.loads(task["depends_on"] or "[]")
     if not deps: return True
@@ -105,6 +117,7 @@ def advance(conn, delegation_id):
             if task["status"] != "QUEUED" or not dependencies_done(conn,task) or task_held(conn,workspace_id,task):
                 conn.commit()
                 continue
+            pin_profile(conn,workspace_id,task)
             conn.execute("UPDATE tasks SET status='RUNNING', updated_at=? WHERE id=?",(now(),task["id"]))
             conn.execute("UPDATE agents SET status='RUNNING' WHERE id=?",(task["assigned_agent_id"],))
             emit(conn,workspace_id,"TASK","INFO",f"{task['title']} started",{"task_id":task["id"]})

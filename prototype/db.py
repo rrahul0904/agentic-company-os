@@ -67,6 +67,8 @@ def init_db(conn):
     init_budgets(conn)
     from owner_auth import init_owner_auth
     init_owner_auth(conn)
+    from people import init_people
+    init_people(conn)
     conn.commit()
 
 def seed(conn):

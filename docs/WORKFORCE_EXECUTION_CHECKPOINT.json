@@ -1,5 +1,5 @@
 {
-  "checkpoint": "V02-05A",
+  "checkpoint": "V02-05B",
   "baseline": "5c4b0bd430ed6ffdac959e2faee2b13d238c33c7",
   "requirements": [
     {
@@ -139,26 +139,41 @@
       "status": "PARTIALLY IMPLEMENTED",
       "scope": "Exclusive local process lock, recover unreserved claims, quarantine reserved interrupted tasks without replay. Distributed leases and reconciliation UI pending.",
       "test": "test_worker.py"
+    },
+    {
+      "id": "WF-05",
+      "status": "PARTIALLY IMPLEMENTED",
+      "scope": "Department-scoped draft hire and explicit activation without model calls, active roster, direct assignment. Archive/reassign, template and entitlements pending.",
+      "test": "test_people.py"
+    },
+    {
+      "id": "WF-06",
+      "status": "PARTIALLY IMPLEMENTED",
+      "scope": "Versioned employee configurations, validation, manager cycle prevention, pin at execution claim, history. Skills, model/effort selection and app permissions pending.",
+      "test": "test_people.py"
+    },
+    {
+      "id": "WF-07",
+      "status": "PARTIALLY IMPLEMENTED",
+      "scope": "Create and list departments; editing/archive and full roster UX pending.",
+      "test": "test_people.py"
+    },
+    {
+      "id": "WF-DIRECT-01",
+      "status": "TESTED",
+      "scope": "Explicit active employee assignment, one task and saved text artifact through HTTP, provider fixture. Dependency, auto pick and source task inspector pending.",
+      "test": "test_people.py"
     }
   ],
   "test": {
     "command": "python -W error::ResourceWarning -m unittest discover -s prototype/tests -v",
-    "passed": 32,
+    "passed": 36,
     "failed": 0,
-    "scope": "Reconstructed prototype, actual SQLite and HTTP, fixture model provider. Worker tick tested; no live source differential test.",
-    "prior_ci": {
-      "commit": "672f506716e079409e37282c86848c18de6c62b0",
-      "run_id": 47195357911,
-      "result": "success"
-    },
-    "browser": {
-      "result": "BLOCKED",
-      "error": "Prior localhost restriction; not rerun for this revision"
-    }
+    "scope": "Real loopback HTTP and SQLite, fixture provider; source-documentation-derived contracts; Node syntax check passed. Direct source differential and browser pending."
   },
   "acceptance": "Not accepted; source private workflows, complete inventory, live provider, complete repository regression, browser, production identity, budget enforcement, connector, and independent certification unverified.",
-  "next": "Employee hiring, configuration and versioned activation; explicit task assignment; department CRUD and company chat; production runtime remains open.",
-  "previous_commit": "672f506716e079409e37282c86848c18de6c62b0",
+  "next": "Employee archive/reassignment, company and employee persistent chat with proposal confirmation, production auth and durable storage; source-equivalent screens and browser acceptance remain open.",
+  "previous_commit": "53d3d9f5ad95b14c854ada1fc41969dac1df2380",
   "budget_configuration": {
     "environment": "AGENTIC_BUDGET_POLICY",
     "unit": "USD micro-units (1 USD = 1,000,000 micro-units). Rates are micro-units per million tokens.",
