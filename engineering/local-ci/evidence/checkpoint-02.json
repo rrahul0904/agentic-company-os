@@ -1,0 +1,35 @@
+{
+  "tested_commit": "cd7d695b9a9f22ad9d1011b602f40a76f072ba0a",
+  "environment": "Linux isolated execution container, Python 3.13.5, Git 2.47.3",
+  "command": "python3 -m unittest discover -p 'test_*.py' -v",
+  "source_verification": "Fetched three files through GitHub connector, transferred losslessly to container, verified git hash-object against GitHub blob IDs before execution",
+  "blobs": {
+    "runner.py": "05c80941f6e97cfcccb2a6049c8ee5f648e3d236",
+    "local_queue.py": "ee5741b0c7d4868ce7b51a963311aa3162cf7206",
+    "test_local_ci.py": "5ea58b5e5d0b616a82895d08917c3e2d773be57b"
+  },
+  "results": {
+    "passed": 10,
+    "failed": 0,
+    "seconds": 4.239,
+    "exit_code": 0,
+    "tests": [
+      "test_committed_not_dirty",
+      "test_duplicate_evidence",
+      "test_failure",
+      "test_invalid_sha",
+      "test_lock_exclusion",
+      "test_manifest_change_blocks",
+      "test_missing_tool",
+      "test_queue_persistence",
+      "test_recovery_not_retry",
+      "test_timeout"
+    ]
+  },
+  "limitations": [
+    "Fixture repositories only; existing application not tested",
+    "No macOS or real GitHub round trip",
+    "No sandbox, process-tree cleanup or disk quotas",
+    "No hosted CI used"
+  ]
+}

@@ -10,17 +10,17 @@
     {
       "id": "LC02",
       "scope": "local CLI and exact commit evidence",
-      "status": "IMPLEMENTED_UNTESTED"
+      "status": "PASS_SCOPED_LINUX"
     },
     {
       "id": "LC03",
       "scope": "regression suite",
-      "status": "IMPLEMENTED_UNRUN"
+      "status": "PASS_10_OF_10_LINUX"
     },
     {
       "id": "LC04",
       "scope": "SQLite registry and durable single-worker queue",
-      "status": "IMPLEMENTED_UNTESTED"
+      "status": "PASS_SCOPED_LINUX"
     },
     {
       "id": "LC05",
@@ -42,5 +42,6 @@
       "scope": "process-tree cleanup, quotas, isolated runner",
       "status": "PENDING"
     }
-  ]
+  ],
+  "evidence": "evidence/checkpoint-02.json"
 }
