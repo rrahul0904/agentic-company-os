@@ -1,5 +1,5 @@
 {
-  "checkpoint": "01",
+  "checkpoint": "02",
   "status": "PARTIAL",
   "items": [
     {
@@ -9,32 +9,37 @@
     },
     {
       "id": "LC02",
-      "scope": "local CLI, exact commit checkout and JSON evidence",
+      "scope": "local CLI and exact commit evidence",
       "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "id": "LC03",
-      "scope": "macOS pilot and regression tests",
-      "status": "PENDING"
+      "scope": "regression suite",
+      "status": "IMPLEMENTED_UNRUN"
     },
     {
       "id": "LC04",
-      "scope": "durable queue and registry",
-      "status": "PENDING"
+      "scope": "SQLite registry and durable single-worker queue",
+      "status": "IMPLEMENTED_UNTESTED"
     },
     {
       "id": "LC05",
-      "scope": "GitHub request and status bridge",
+      "scope": "GitHub request/status bridge",
       "status": "PENDING"
     },
     {
       "id": "LC06",
-      "scope": "dashboard and deployment approval",
+      "scope": "dashboard, deploy approval, macOS pilot",
       "status": "PENDING"
     },
     {
       "id": "LC07",
       "scope": "hosted CI migration and cost verification",
+      "status": "PENDING"
+    },
+    {
+      "id": "LC08",
+      "scope": "process-tree cleanup, quotas, isolated runner",
       "status": "PENDING"
     }
   ]
