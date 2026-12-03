@@ -1,5 +1,5 @@
 {
-  "checkpoint": "V02-04B",
+  "checkpoint": "V02-04C",
   "baseline": "5c4b0bd430ed6ffdac959e2faee2b13d238c33c7",
   "requirements": [
     {
@@ -110,21 +110,50 @@
       "id": "WF-BUDGET-UI",
       "status": "IMPLEMENTED",
       "scope": "Display metered estimate, held amount and retry control; browser not verified"
+    },
+    {
+      "id": "WF-02",
+      "status": "PARTIALLY IMPLEMENTED",
+      "scope": "Protected loopback owner login, scrypt verifier, revocable expiring hashed sessions; no registration, email link or external identity provider.",
+      "test": "test_owner_auth.py"
+    },
+    {
+      "id": "WF-58",
+      "status": "PARTIALLY IMPLEMENTED",
+      "scope": "Owner-only API when protected mode is enabled; no shared member roles or production TLS; live provider at startup requires configured owner credentials.",
+      "test": "test_owner_auth.py"
+    },
+    {
+      "id": "WF-AUTH-UI",
+      "status": "IMPLEMENTED",
+      "scope": "Local sign-in and sign-out pages/controls; syntax checked, browser pending"
     }
   ],
   "test": {
     "command": "python -W error::ResourceWarning -m unittest discover -s prototype/tests -v",
-    "passed": 25,
+    "passed": 28,
     "failed": 0,
-    "scope": "Hash-matched reconstructed prototype, actual SQLite/loopback HTTP, fixture provider. Node syntax check passed. Specification-based, not direct live source differential tests.",
+    "scope": "Actual local SQLite/HTTP; fixture provider, JavaScript syntax checks; documented behavioral specification tests, not live source differential tests.",
     "browser": {
       "result": "BLOCKED",
-      "error": "Previous localhost Chromium administrator policy; not rerun"
-    }
+      "error": "Chromium retry at prior commit failed with net::ERR_BLOCKED_BY_ADMINISTRATOR; no screenshots."
+    },
+    "prior_ci": [
+      {
+        "commit": "f253e259e8f5b3ca6ca2769ae3348f3634cbaecd",
+        "run_id": 47193946426,
+        "result": "success"
+      },
+      {
+        "commit": "1ed7be5be7e17d4e22178608388e029ca788af49",
+        "run_id": 47194671743,
+        "result": "success"
+      }
+    ]
   },
   "acceptance": "Not accepted; source private workflows, complete inventory, live provider, complete repository regression, browser, production identity, budget enforcement, connector, and independent certification unverified.",
-  "next": "Authenticated owner/member sessions, role and workspace enforcement, durable queue/recovery, source-derived employee management and company chat. Production database, live provider and browser verification remain open.",
-  "previous_commit": "f253e259e8f5b3ca6ca2769ae3348f3634cbaecd",
+  "next": "Durable queue and recovery; production identity, roles and workspace membership; employee/departments CRUD and company chat. Complete source authenticated investigation, browser, live provider and deployment acceptance remain unresolved.",
+  "previous_commit": "1ed7be5be7e17d4e22178608388e029ca788af49",
   "budget_configuration": {
     "environment": "AGENTIC_BUDGET_POLICY",
     "unit": "USD micro-units (1 USD = 1,000,000 micro-units). Rates are micro-units per million tokens.",
@@ -144,5 +173,15 @@
       "employee_daily"
     ],
     "warning": "Do not enable live provider until pinned model context bound and rates are verified by operator; local prototype has no production authentication. Not a provider invoice or complete source credit system."
+  },
+  "auth_configuration": {
+    "mode": "Local loopback only. Not production auth.",
+    "environment": [
+      "AGENTIC_REQUIRE_AUTH=1",
+      "AGENTIC_OWNER_EMAIL",
+      "AGENTIC_OWNER_PASSWORD_HASH"
+    ],
+    "verifier_command": "python prototype/owner_auth.py",
+    "warning": "Generate verifier locally; do not commit credentials. Do not expose this prototype publicly. Production identity, role membership, TLS and independent security review required."
   }
 }

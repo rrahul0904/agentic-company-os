@@ -65,6 +65,8 @@ def init_db(conn):
     init_pause_controls(conn)
     from budgets import init_budgets
     init_budgets(conn)
+    from owner_auth import init_owner_auth
+    init_owner_auth(conn)
     conn.commit()
 
 def seed(conn):
