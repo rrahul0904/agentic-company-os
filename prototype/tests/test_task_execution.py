@@ -1,3 +1,4 @@
+from contextlib import closing
 import io
 import json
 import os
@@ -31,7 +32,7 @@ class ExecutionTests(unittest.TestCase):
                 generate_draft('g', 't', 'r', [], [])
 
     def test_workspace_and_dependency_isolation(self):
-        with sqlite3.connect(':memory:') as conn:
+        with closing(sqlite3.connect(':memory:')) as conn, conn:
             conn.row_factory = sqlite3.Row
             conn.executescript("""
                 CREATE TABLE agents(id, workspace_id, role);

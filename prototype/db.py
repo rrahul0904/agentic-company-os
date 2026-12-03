@@ -59,6 +59,8 @@ def init_db(conn):
       FOREIGN KEY(workspace_id) REFERENCES workspaces(id)
     );
     """)
+    from artifacts import init_artifacts
+    init_artifacts(conn)
     conn.commit()
 
 def seed(conn):

@@ -3,6 +3,7 @@ import json, uuid, re
 from datetime import datetime, timezone
 from db import emit, now
 from task_execution import execute_task, ExecutionUnavailable
+from artifacts import create_from_task
 
 SENSITIVE_PATTERNS = {
     "BULK_MESSAGE": re.compile(r"\b(send|email|message|dm)\b.*\b(all|bulk|campaign|customers|leads)\b", re.I),
@@ -118,6 +119,7 @@ def advance(conn, delegation_id):
                     conn.execute("UPDATE delegations SET status='FAILED', updated_at=? WHERE id=?",(now(),delegation_id))
                     emit(conn,workspace_id,"TASK","WARNING","Draft execution failed",{"task_id":task["id"]})
                     return
+                create_from_task(conn, workspace_id, task["id"], task["title"], result)
                 conn.execute("UPDATE tasks SET status='SUCCEEDED', result=?, updated_at=? WHERE id=?",(result,now(),task["id"]))
                 conn.execute("UPDATE agents SET status='IDLE', tasks_done=tasks_done+1 WHERE id=?",(task["assigned_agent_id"],))
                 emit(conn,workspace_id,"TASK","INFO",f"{task['title']} draft completed",{"task_id":task["id"]})

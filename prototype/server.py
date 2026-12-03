@@ -2,20 +2,22 @@ from __future__ import annotations
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse
 from pathlib import Path
+from contextlib import closing
 import json, os
 from db import connect, init_db, seed, now, emit
 from engine import create_delegation, resolve_approval
+from artifacts import list_artifacts, revisions, revise
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
 conn = connect(); init_db(conn); WORKSPACE_ID = seed(conn)
 
 def rows(sql, params=()):
-    with connect() as c:
+    with closing(connect()) as c, c:
         return [dict(r) for r in c.execute(sql,params).fetchall()]
 
 def row(sql, params=()):
-    with connect() as c:
+    with closing(connect()) as c, c:
         r=c.execute(sql,params).fetchone(); return dict(r) if r else None
 
 class Handler(SimpleHTTPRequestHandler):
@@ -45,6 +47,19 @@ class Handler(SimpleHTTPRequestHandler):
             ok_dlgs=len(rows("SELECT id FROM delegations WHERE workspace_id=? AND status='SUCCEEDED'",(WORKSPACE_ID,)))
             success=None if total_dlgs==0 else round(ok_dlgs/total_dlgs*100,1)
             self.send_json({"workspace":row("SELECT * FROM workspaces WHERE id=?",(WORKSPACE_ID,)),"agents":agents,"delegations":delegations,"approvals":approvals,"workflows":workflows,"events":events,"brain":brain,"kpis":{"activeAgents":active,"tasksCompleted":task_count,"cost":round(cost,2),"costMetered":False,"successRate":success}}); return
+        if p == "/api/artifacts":
+            with closing(connect()) as c, c: self.send_json({"artifacts":list_artifacts(c,WORKSPACE_ID)})
+            return
+        if p.startswith("/api/artifacts/"):
+            parts=p.split('/')
+            if len(parts)!=5 or parts[4] not in ("revisions","export"):
+                self.send_json({"error":"Unknown artifact route"},404); return
+            with closing(connect()) as c, c: history=revisions(c,WORKSPACE_ID,parts[3])
+            if not history:
+                self.send_json({"error":"Artifact not found"},404); return
+            if parts[4]=="revisions": self.send_json({"revisions":history}); return
+            body=history[0]["body"].encode()
+            self.send_response(200); self.send_header("Content-Type","text/markdown; charset=utf-8"); self.send_header("Content-Disposition",'attachment; filename="deliverable.md"'); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body); return
         if p == "/api/health": self.send_json({"status":"ok","time":now()}); return
         if p in ["/","/index.html"]:
             data=(STATIC/"index.html").read_bytes(); self.send_response(200); self.send_header("Content-Type","text/html; charset=utf-8"); self.send_header("Content-Length",str(len(data))); self.end_headers(); self.wfile.write(data); return
@@ -72,24 +87,37 @@ class Handler(SimpleHTTPRequestHandler):
         if p == "/api/delegations":
             goal=(data.get("goal") or "").strip()
             if not goal or len(goal)>4000: self.send_json({"error":"Goal must be 1–4000 characters"},400); return
-            with connect() as c: did=create_delegation(c,WORKSPACE_ID,goal)
+            with closing(connect()) as c, c: did=create_delegation(c,WORKSPACE_ID,goal)
             self.send_json({"id":did},201); return
         if p.startswith("/api/approvals/"):
             parts=p.split('/')
             if len(parts)!=5 or parts[4] not in ("approve","reject"):
                 self.send_json({"error":"Unknown approval action"},400); return
             aid,action=parts[3:]
-            with connect() as c:
+            with closing(connect()) as c, c:
                 c.execute("BEGIN IMMEDIATE")
                 owned=c.execute("SELECT id FROM approvals WHERE id=? AND workspace_id=? AND status='PENDING'",(aid,WORKSPACE_ID)).fetchone()
                 if not owned:
                     self.send_json({"error":"Pending approval not found"},404); return
                 ok=resolve_approval(c,aid,action=="approve")
             self.send_json({"ok":ok},200 if ok else 409); return
+        if p.startswith("/api/artifacts/"):
+            parts=p.split('/')
+            if len(parts)!=5 or parts[4]!="revisions":
+                self.send_json({"error":"Unknown artifact route"},404); return
+            try:
+                with closing(connect()) as c, c:
+                    c.execute("BEGIN IMMEDIATE")
+                    version=revise(c,WORKSPACE_ID,parts[3],data.get("expected_version"),data.get("body"))
+            except ValueError:
+                self.send_json({"error":"Invalid revision body"},400); return
+            if version is None: self.send_json({"error":"Artifact not found"},404); return
+            if version is False: self.send_json({"error":"Version conflict; reload before editing"},409); return
+            self.send_json({"version":version},201); return
         if p == "/api/brain":
             title=(data.get("title") or "").strip(); content=(data.get("content") or "").strip(); kind=(data.get("kind") or "note").strip()
             if not title or not content: self.send_json({"error":"title and content required"},400); return
-            with connect() as c:
+            with closing(connect()) as c, c:
                 c.execute("INSERT INTO brain_entries(workspace_id,kind,title,content,created_at) VALUES(?,?,?,?,?)",(WORKSPACE_ID,kind,title,content,now()))
                 emit(c,WORKSPACE_ID,"KNOWLEDGE","INFO",f"Business Brain updated: {title}")
                 c.commit()

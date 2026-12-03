@@ -45,6 +45,12 @@ def main():
                     page.get_by_role('button',name='Approve only').click()
                     expect(page.locator('#delegations')).to_contain_text('Approved; no external action connector configured')
                     expect(page.locator('#approvals')).to_contain_text('No actions waiting')
+                page.locator('#artifactList').get_by_role('button',name='Revise').first.click()
+                page.locator('#artifactList textarea').fill('Revised fixture')
+                page.get_by_role('button',name='Save revision').click()
+                expect(page.locator('#artifactList')).to_contain_text('Revised fixture')
+                page.locator('#artifactList').get_by_role('button',name='Version history').first.click()
+                expect(page.locator('#artifactList')).to_contain_text('Version 1')
                 page.get_by_label('Knowledge title').fill('Internal test note')
                 page.get_by_label('Knowledge content').fill('A persisted test value')
                 page.get_by_role('button',name='Add',exact=True).click()
@@ -69,7 +75,7 @@ def main():
                 assert not errors, errors
                 browser.close()
         finally:
-            http.shutdown(); http.server_close(); thread.join()
+            http.shutdown(); http.server_close(); thread.join(); server.conn.close()
     print('PASS: local Chromium delegation failure, fixture draft, approval block, knowledge persistence, navigation, mobile layout and invalid API requests')
 
 if __name__ == '__main__':
