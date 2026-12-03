@@ -2,6 +2,7 @@ from __future__ import annotations
 import json, uuid, re
 from datetime import datetime, timezone
 from db import emit, now
+from task_execution import execute_task, ExecutionUnavailable
 
 SENSITIVE_PATTERNS = {
     "BULK_MESSAGE": re.compile(r"\b(send|email|message|dm)\b.*\b(all|bulk|campaign|customers|leads)\b", re.I),
@@ -108,11 +109,18 @@ def advance(conn, delegation_id):
                 conn.execute("UPDATE agents SET status='WAITING_APPROVAL' WHERE id=?",(task["assigned_agent_id"],))
                 emit(conn,workspace_id,"APPROVAL","WARNING",f"Approval required: {action}",{"approval_id":approval_id})
             else:
-                result = f"Completed by {task['assigned_agent_id']}: {task['title']}"
+                try:
+                    result = execute_task(conn, dlg, task)
+                except ExecutionUnavailable as exc:
+                    conn.execute("UPDATE tasks SET status='FAILED', result=?, updated_at=? WHERE id=?",(str(exc),now(),task["id"]))
+                    conn.execute("UPDATE agents SET status='IDLE' WHERE id=?",(task["assigned_agent_id"],))
+                    conn.execute("UPDATE tasks SET status='BLOCKED', updated_at=? WHERE delegation_id=? AND status='QUEUED'",(now(),delegation_id))
+                    conn.execute("UPDATE delegations SET status='FAILED', updated_at=? WHERE id=?",(now(),delegation_id))
+                    emit(conn,workspace_id,"TASK","WARNING","Draft execution failed",{"task_id":task["id"]})
+                    return
                 conn.execute("UPDATE tasks SET status='SUCCEEDED', result=?, updated_at=? WHERE id=?",(result,now(),task["id"]))
-                conn.execute("UPDATE agents SET status='IDLE', tasks_done=tasks_done+1, cost=cost+0.03 WHERE id=?",(task["assigned_agent_id"],))
-                conn.execute("UPDATE delegations SET cost=cost+0.03, updated_at=? WHERE id=?",(now(),delegation_id))
-                emit(conn,workspace_id,"TASK","INFO",f"{task['title']} completed",{"task_id":task["id"]})
+                conn.execute("UPDATE agents SET status='IDLE', tasks_done=tasks_done+1 WHERE id=?",(task["assigned_agent_id"],))
+                emit(conn,workspace_id,"TASK","INFO",f"{task['title']} draft completed",{"task_id":task["id"]})
             conn.commit()
             progressed = True
         tasks = conn.execute("SELECT * FROM tasks WHERE delegation_id=? ORDER BY created_at,id",(delegation_id,)).fetchall()
@@ -129,13 +137,12 @@ def resolve_approval(conn, approval_id, approve: bool):
     status = "APPROVED" if approve else "REJECTED"
     conn.execute("UPDATE approvals SET status=?, resolved_at=? WHERE id=?",(status,now(),approval_id))
     if approve:
-        conn.execute("UPDATE tasks SET status='SUCCEEDED', result=?, updated_at=? WHERE id=?",
-                     (f"Approved and executed: {approval['action']}",now(),task["id"]))
-        conn.execute("UPDATE agents SET status='IDLE', tasks_done=tasks_done+1, cost=cost+0.05 WHERE id=?",(task["assigned_agent_id"],))
-        dlg = conn.execute("SELECT * FROM delegations WHERE id=?",(task["delegation_id"],)).fetchone()
-        conn.execute("UPDATE delegations SET cost=cost+0.05, updated_at=? WHERE id=?",(now(),dlg["id"]))
-        emit(conn,approval["workspace_id"],"APPROVAL","INFO",f"Approved: {approval['action']}",{"approval_id":approval_id})
-        conn.commit(); advance(conn, task["delegation_id"])
+        conn.execute("UPDATE tasks SET status='BLOCKED', result=?, updated_at=? WHERE id=?",
+                     ("Approved; no external action connector configured",now(),task["id"]))
+        conn.execute("UPDATE agents SET status='IDLE' WHERE id=?",(task["assigned_agent_id"],))
+        conn.execute("UPDATE delegations SET status='BLOCKED', updated_at=? WHERE id=?",(now(),task["delegation_id"]))
+        emit(conn,approval["workspace_id"],"APPROVAL","WARNING","Approved; external action not executed",{"approval_id":approval_id})
+        conn.commit()
     else:
         conn.execute("UPDATE tasks SET status='REJECTED', result='Rejected by human reviewer', updated_at=? WHERE id=?",(now(),task["id"]))
         conn.execute("UPDATE agents SET status='IDLE' WHERE id=?",(task["assigned_agent_id"],))

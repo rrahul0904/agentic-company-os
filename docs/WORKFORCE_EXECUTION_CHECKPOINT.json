@@ -1,0 +1,38 @@
+{
+  "checkpoint": "V02-01",
+  "baseline": "5c4b0bd430ed6ffdac959e2faee2b13d238c33c7",
+  "requirements": [
+    {
+      "id": "WF-EXEC-01",
+      "status": "TESTED",
+      "scope": "Draft execution and persistence; provider simulated in tests",
+      "files": [
+        "prototype/engine.py",
+        "prototype/task_execution.py"
+      ]
+    },
+    {
+      "id": "WF-EXEC-02",
+      "status": "TESTED",
+      "scope": "Fail closed when provider unavailable; downstream blocked"
+    },
+    {
+      "id": "WF-APP-01",
+      "status": "TESTED",
+      "scope": "Approval is not connector execution"
+    },
+    {
+      "id": "WF-ISO-01",
+      "status": "TESTED",
+      "scope": "Scoped agent/context/dependency lookup, not complete tenant isolation"
+    }
+  ],
+  "test": {
+    "command": "python -m unittest discover -s prototype/tests -v",
+    "passed": 10,
+    "failed": 0,
+    "scope": "Reconstructed hash-matched engine and database plus two test files. Provider mocked."
+  },
+  "acceptance": "Not accepted; no live provider, full checkout, browser, production budget enforcement, connector, or independent certification.",
+  "next": "Add workspace-scoped delegation/task API and authenticated access, provider usage accounting and durable execution."
+}
