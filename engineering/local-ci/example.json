@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "prototype/tests",
+        "-v"
+      ],
+      "timeout": 300
+    },
+    {
+      "argv": [
+        "node",
+        "scripts/selfcheck.mjs"
+      ],
+      "timeout": 120
+    }
+  ]
+}

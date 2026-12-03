@@ -1,0 +1,41 @@
+{
+  "checkpoint": "01",
+  "status": "PARTIAL",
+  "items": [
+    {
+      "id": "LC01",
+      "scope": "repository inspection",
+      "status": "VERIFIED"
+    },
+    {
+      "id": "LC02",
+      "scope": "local CLI, exact commit checkout and JSON evidence",
+      "status": "IMPLEMENTED_UNTESTED"
+    },
+    {
+      "id": "LC03",
+      "scope": "macOS pilot and regression tests",
+      "status": "PENDING"
+    },
+    {
+      "id": "LC04",
+      "scope": "durable queue and registry",
+      "status": "PENDING"
+    },
+    {
+      "id": "LC05",
+      "scope": "GitHub request and status bridge",
+      "status": "PENDING"
+    },
+    {
+      "id": "LC06",
+      "scope": "dashboard and deployment approval",
+      "status": "PENDING"
+    },
+    {
+      "id": "LC07",
+      "scope": "hosted CI migration and cost verification",
+      "status": "PENDING"
+    }
+  ]
+}
